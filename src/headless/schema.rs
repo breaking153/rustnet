@@ -30,6 +30,8 @@ pub(super) struct SnapshotEnvelope<C = ConnectionSnapshots> {
     tcp_attempts: TcpAttemptSummary,
     #[serde(skip_serializing_if = "Option::is_none")]
     findings: Option<FindingsSnapshot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dns_events: Option<Vec<crate::app::DnsEvent>>,
     filter: Option<String>,
     connection_count: usize,
     connections: C,
@@ -46,6 +48,7 @@ impl<C> SnapshotEnvelope<C> {
             stats: self.stats,
             tcp_attempts: self.tcp_attempts,
             findings: self.findings,
+            dns_events: self.dns_events,
             filter: self.filter,
             connection_count: self.connection_count,
             connections,
@@ -134,6 +137,9 @@ impl SnapshotEnvelope {
                 stats: StatsSnapshot::from_stats(&stats),
                 tcp_attempts: TcpAttemptSummary::from(app.get_tcp_attempt_snapshot().as_ref()),
                 findings,
+                dns_events: app
+                    .dns_events(TimeWindow::SinceStartup, usize::MAX)
+                    .filter(|rows| !rows.is_empty()),
                 filter: filter.map(str::to_string),
                 connection_count,
                 connections,

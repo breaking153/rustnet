@@ -5,6 +5,9 @@
 //! Threads communicate over `crossbeam` channels; counters use atomics.
 
 mod capture;
+mod dns_trace;
+pub use crate::cli::DnsTraceMode;
+pub(crate) use dns_trace::DnsEvent;
 mod enrichment;
 mod logging;
 mod output;

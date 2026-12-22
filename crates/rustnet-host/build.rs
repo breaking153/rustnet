@@ -64,10 +64,15 @@ fn compile_ebpf_programs() -> Result<()> {
         fs::write(bpf.join(name), contents)?;
     }
 
-    for program in ["fentry", "kprobe", "task_file"] {
-        let src = format!("src/linux/ebpf/programs/socket_tracker_{program}.bpf.c");
+    for program in [
+        "socket_tracker_fentry",
+        "socket_tracker_kprobe",
+        "socket_tracker_task_file",
+        "dns_resolver",
+    ] {
+        let src = format!("src/linux/ebpf/programs/{program}.bpf.c");
         let raw = out_dir.join(format!("{program}.o"));
-        let object = out_dir.join(format!("socket_tracker_{program}.bpf.o"));
+        let object = out_dir.join(format!("{program}.bpf.o"));
         let status = Command::new("clang")
             .arg("-I")
             .arg(&vmlinux_include_path)

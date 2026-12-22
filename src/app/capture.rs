@@ -881,6 +881,7 @@ impl App {
         let pcap_sidecar_file = self.pcap_sidecar_file.clone();
         let dns_resolver = self.dns_resolver.clone();
         let socket_snapshot = Arc::clone(&self.socket_snapshot);
+        let dns_trace = self.dns_trace.clone();
         let oui_lookup = self.oui_lookup.clone();
         let capture_accounting = self.config.capture_accounting;
         let parser_config = ParserConfig {
@@ -1002,6 +1003,9 @@ impl App {
                                             parsed.is_outgoing,
                                             attributed == Some(true),
                                         );
+                                    }
+                                    if let Some(trace) = &dns_trace {
+                                        trace.observe_query(parsed, outcome.key, packet_timestamp);
                                     }
                                     Some(outcome.key)
                                 }

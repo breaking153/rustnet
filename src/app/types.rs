@@ -74,6 +74,8 @@ pub struct Config {
     pub pcapng_export_file: Option<String>,
     /// Enable reverse DNS resolution for IP addresses
     pub resolve_dns: bool,
+    /// Host resolver event collection, independent of reverse DNS.
+    pub dns_trace: super::DnsTraceMode,
     /// Show PTR lookup connections in UI (when DNS resolution is enabled)
     pub show_ptr_lookups: bool,
     /// Path to GeoLite2-Country.mmdb database (None for auto-discovery)
@@ -102,6 +104,7 @@ impl Default for Config {
             pcap_export_file: None,
             pcapng_export_file: None,
             resolve_dns: true,
+            dns_trace: super::DnsTraceMode::default(),
             show_ptr_lookups: false,
             geoip_country_path: None,
             geoip_asn_path: None,

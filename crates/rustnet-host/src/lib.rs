@@ -764,6 +764,9 @@ mod command;
 mod freebsd;
 #[cfg(target_os = "linux")]
 mod linux;
+
+#[cfg(all(target_os = "linux", feature = "ebpf"))]
+pub use linux::resolver::{ResolverCall, ResolverProbe};
 #[cfg(any(test, target_os = "macos"))]
 mod lsof;
 #[cfg(target_os = "macos")]

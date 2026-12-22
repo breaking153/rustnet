@@ -6,6 +6,8 @@ mod maps_libbpf;
 mod task_file;
 mod tracker_libbpf;
 
+pub(super) use loader::check_capabilities_detailed;
+pub(super) use maps_libbpf::monotonic_time_ns;
 pub(super) use task_file::snapshot_task_file_owners;
 pub(super) use tracker_libbpf::LibbpfSocketTracker as EbpfSocketTracker;
 

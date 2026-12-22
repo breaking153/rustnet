@@ -232,7 +232,7 @@ impl From<ConnInfo> for ProcessInfo {
     }
 }
 
-fn monotonic_time_ns() -> Result<u64> {
+pub(in crate::linux) fn monotonic_time_ns() -> Result<u64> {
     let mut timestamp = libc::timespec {
         tv_sec: 0,
         tv_nsec: 0,

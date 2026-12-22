@@ -1,5 +1,24 @@
 use clap::{Arg, Command};
 
+/// Shared by the standalone CLI asset generator and the application.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum DnsTraceMode {
+    Auto,
+    Uprobe,
+    Socket,
+    Off,
+}
+
+impl Default for DnsTraceMode {
+    fn default() -> Self {
+        if cfg!(target_os = "linux") {
+            Self::Auto
+        } else {
+            Self::Off
+        }
+    }
+}
+
 /// Built-in theme preset names. Spelled out as literals because build.rs
 /// `include!`s this file and cannot reach `crate::ui`; a unit test in
 /// `ui::theme::definitions` asserts the list stays in sync with
@@ -265,6 +284,16 @@ pub fn build_cli() -> Command {
                 .action(clap::ArgAction::SetTrue),
         );
 
+    #[cfg(target_os = "linux")]
+    let cmd = cmd.arg(
+        Arg::new("dns-trace")
+            .long("dns-trace")
+            .value_name("MODE")
+            .value_parser(clap::value_parser!(DnsTraceMode))
+            .default_value("auto")
+            .help("DNS PID tracing: auto prefers system-wide libc uprobes, socket uses captured DNS only, uprobe explicitly requests host-wide tracing with socket fallback, off disables events"),
+    );
+
     #[cfg(feature = "kubernetes")]
     let cmd = cmd.arg(
         Arg::new("kubernetes")
@@ -334,6 +363,30 @@ pub fn build_cli() -> Command {
 mod tests {
     use super::*;
     use clap::error::ErrorKind;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn dns_trace_defaults_to_auto_and_accepts_explicit_modes() {
+        use super::DnsTraceMode::*;
+        let defaults = build_cli().try_get_matches_from(["rustnet"]).unwrap();
+        assert_eq!(defaults.get_one("dns-trace"), Some(&Auto));
+        for (name, expected) in [
+            ("auto", Auto),
+            ("socket", Socket),
+            ("uprobe", Uprobe),
+            ("off", Off),
+        ] {
+            let args = build_cli()
+                .try_get_matches_from(["rustnet", "--doctor", "--dns-trace", name])
+                .unwrap();
+            assert_eq!(args.get_one("dns-trace"), Some(&expected));
+        }
+        assert!(
+            build_cli()
+                .try_get_matches_from(["rustnet", "--dns-trace", "invalid"])
+                .is_err()
+        );
+    }
 
     #[test]
     fn refresh_interval_defaults_to_500ms() {

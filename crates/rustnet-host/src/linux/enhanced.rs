@@ -92,8 +92,7 @@ impl EnhancedLinuxProcessLookup {
                 }
                 Err(error) => {
                     info!(
-                        "eBPF task-file startup snapshot unavailable: {}; using procfs ownership",
-                        error
+                        "eBPF task-file startup snapshot unavailable: {error:#}, using procfs ownership"
                     );
                     Default::default()
                 }
@@ -133,7 +132,12 @@ impl EnhancedLinuxProcessLookup {
                     }
                 );
 
-                if let Some(result) = self.try_ebpf_lookup(conn) {
+                if let Some(result) = self.try_ebpf_lookup(conn).filter(|a| {
+                    if a.tgid == 0 {
+                        debug!("eBPF socket lookup returned PID 0, falling back to procfs");
+                    }
+                    a.tgid != 0
+                }) {
                     debug!(
                         "Enhanced lookup: eBPF hit for PID {} ({}, {} match)",
                         result.tgid, result.name, result.quality
@@ -169,7 +173,19 @@ impl EnhancedLinuxProcessLookup {
             _ => {}
         }
 
-        self.procfs_lookup.get_process_attribution(conn)
+        let owner = self
+            .procfs_lookup
+            .get_process_attribution(conn)
+            .filter(|a| a.tgid != 0);
+        if let Some(a) = &owner {
+            debug!("procfs fallback selected PID {} via {}", a.tgid, a.quality);
+        } else {
+            debug!(
+                "procfs fallback: no valid unambiguous owner for {}",
+                conn.key()
+            );
+        }
+        owner
     }
 
     /// Use the identity observed by BPF, including after exit or exec. Looking

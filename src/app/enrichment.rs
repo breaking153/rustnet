@@ -18,6 +18,8 @@ use super::sampling::spawn_loop;
 use super::state::App;
 use super::types::ProcessDetectionStatus;
 
+pub(super) const PROCESS_REFRESH: Duration = Duration::from_secs(5);
+
 /// Process-attribution resources initialized during the privileged startup
 /// phase and moved into the long-lived worker after sandboxing.
 ///
@@ -244,7 +246,7 @@ impl App {
                 break;
             }
 
-            if last_refresh.elapsed() > Duration::from_secs(5) {
+            if last_refresh.elapsed() > PROCESS_REFRESH {
                 if let Err(e) = process_lookup.refresh_interruptible(shutdown.requested_flag()) {
                     debug!("Process lookup refresh failed: {}", e);
                     if let Ok(mut snapshot) = socket_snapshot.write() {

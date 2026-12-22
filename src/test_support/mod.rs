@@ -21,6 +21,7 @@ pub(crate) fn test_config() -> Config {
         pcap_export_file: None,
         pcapng_export_file: None,
         resolve_dns: false,
+        dns_trace: crate::app::DnsTraceMode::Off,
         show_ptr_lookups: false,
         geoip_country_path: None,
         geoip_asn_path: None,

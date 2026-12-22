@@ -163,6 +163,24 @@ rustnet --doctor -i eth0
 
 Exit code 0 means capture is ready. A blocking failure returns 1. On Windows, Npcap can list an adapter even when the current user cannot open it. If the other checks pass, doctor returns 2, sets JSON `ready` to `false`, and reports capture access as `unverified`. Starting a capture on that adapter confirms access.
 
+### Linux DNS process tracing
+
+Open **5 Health & Host → DNS** to see recent calls. The default `--dns-trace auto` checks the build, CPU architecture, effective capabilities and libc path. Startup verifies each entry/return probe pair separately. Probes observe **system-wide** calls through the selected shared library, including calls outside the capture interface. Auto uses socket attribution with `--bpf-filter` and disables the extra events with `--no-dpi` or a headless `--filter`.
+
+Use `--dns-trace uprobe` to explicitly attempt system-wide attachment even with incomplete capability information, `socket` for captured DNS only, or `off` to disable the extra events. Explicit mode selection is independent of connection display filters. Existing connection tracking and passive DNS statistics continue in all modes.
+
+```bash
+rustnet --doctor --doctor-format json
+rustnet --dns-trace auto --log-level debug
+rustnet --dns-trace socket --headless --duration 30
+```
+
+The read-only `dns_trace` doctor check describes the candidate. Check `logs/rustnet_*.log` for actual selection, missing symbols, lost samples and fallback reasons. The probe uses neither target BTF nor `bpf_sock_from_file`. Applications using a different libc, static linking or custom resolvers may bypass all three symbols.
+
+Headless snapshots include the latest 128 `dns_events` when present. Each snapshot repeats the current history, newest first. `timestamp_ms` is Unix time in milliseconds. For `source=uprobe`, `pid`, `process`, `hostname` and `latency_ns` describe a libc call to `getaddrinfo`, `gethostbyname` or `gethostbyname2`, including cache hits and failed lookups. The calling thread name is used if the process name is unavailable.
+
+When a direct call is missing, outbound DNS queries on port 53 use the existing socket attribution pipeline (live eBPF, procfs, validated startup inventory). This requires visible DNS packets and DPI. The owner can be a local resolver daemon. `source` is `socket`, `procfs`, `startup` or `unknown`, with `match_quality` when available. After six seconds without a PID, the query is reported with a null PID. Socket observations have null libc latency.
+
 ### Headless Mode
 
 > **Available since v1.7.0.**

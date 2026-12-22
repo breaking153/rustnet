@@ -447,18 +447,10 @@ fn error_chain_text(error: &anyhow::Error) -> String {
         .join(": ")
 }
 
-fn check_capabilities_detailed() -> DegradationReason {
+pub(in crate::linux) fn check_capabilities_detailed() -> DegradationReason {
     use std::fs;
 
-    // Root holds every capability. Check that first so an unreadable or
-    // unparsable /proc/self/status (minimal container images, a namespace
-    // without /proc mounted) cannot downgrade a privileged run to procfs.
-    // SAFETY: geteuid never fails and touches no memory.
-    if unsafe { libc::geteuid() } == 0 {
-        debug!("eBPF: running as root, all capabilities available");
-        return DegradationReason::None;
-    }
-
+    // Even UID 0 can have a restricted capability set inside a container.
     if let Ok(status) = fs::read_to_string("/proc/self/status")
         && let Some(cap_line) = status.lines().find(|line| line.starts_with("CapEff:"))
         && let Some(cap_hex) = cap_line.split_whitespace().nth(1)
@@ -484,6 +476,11 @@ fn check_capabilities_detailed() -> DegradationReason {
         return DegradationReason::MissingCapPerfmon;
     }
 
+    // If procfs is unavailable, allow root to try the actual load.
+    // SAFETY: geteuid takes no arguments and cannot fail.
+    if unsafe { libc::geteuid() } == 0 {
+        return DegradationReason::None;
+    }
     DegradationReason::MissingBpfCapabilities
 }
 

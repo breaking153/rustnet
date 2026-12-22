@@ -3463,6 +3463,30 @@ fn render_host_dns(width: u16, height: u16) -> String {
 }
 
 #[test]
+fn host_dns_shows_libc_calls_alongside_passive_dns() {
+    let mut app = seeded_dns_app();
+    app.seed_dns_call_for_test();
+    let mut ui_state = UiState {
+        selected_tab: 4,
+        host_view: HostView::Dns,
+        ..Default::default()
+    };
+    for (width, height) in [(140, 32), (80, 24)] {
+        let frame = render_app(&app, &mut ui_state, &[], None, width, height);
+        for field in [
+            "773",
+            "demo-app",
+            "uprobe",
+            "2.50ms",
+            "example.org",
+            "Question Names",
+        ] {
+            assert!(frame.contains(field), "{field} missing: {frame}");
+        }
+    }
+}
+
+#[test]
 fn host_dns_analytics() {
     insta::assert_snapshot!(render_host_dns(140, 32));
 }

@@ -217,6 +217,9 @@ pub struct App {
     /// Process-attribution backend initialized synchronously during privileged
     /// startup. Moved into its worker only after sandboxing.
     pub(super) prepared_process_enrichment: Option<PreparedProcessEnrichment>,
+    pub(super) dns_trace: Option<Arc<super::dns_trace::DnsTrace>>,
+    #[cfg(all(target_os = "linux", feature = "ebpf"))]
+    pub(super) resolver_probe: Option<Mutex<rustnet_host::ResolverProbe>>,
 
     /// JSONL outputs opened before sandboxing and uid drop. Worker threads
     /// share these handles so they never need to traverse the configured path
@@ -352,6 +355,9 @@ impl App {
             ..TrackerConfig::default()
         }));
         Ok(Self {
+            dns_trace: (config.dns_trace != super::DnsTraceMode::Off).then(Default::default),
+            #[cfg(all(target_os = "linux", feature = "ebpf"))]
+            resolver_probe: None,
             config,
             lifecycle: Mutex::new(AppLifecycle::Created),
             should_stop,
@@ -416,6 +422,7 @@ impl App {
         // outside the sandbox while the caller waits for readiness.
         let capture_status = self.prepare_packet_capture_pipeline();
 
+        self.prepare_dns_trace();
         let process_status = match self.prepare_process_enrichment() {
             Ok(prepared) => {
                 self.prepared_process_enrichment = Some(prepared);
@@ -461,6 +468,7 @@ impl App {
             None
         };
 
+        self.start_dns_trace();
         if self.start_capture_thread(capture_not_before, pcapng_tx.clone())? {
             self.start_packet_processors(tracker.clone(), pcapng_tx)?;
         }
@@ -1081,6 +1089,9 @@ impl App {
         info!("Clearing all connections and resetting statistics");
 
         self.tracker.clear();
+        if let Some(trace) = &self.dns_trace {
+            trace.clear();
+        }
         self.show_historic.store(false, Ordering::Relaxed);
 
         if let Ok(mut snapshot) = self.connections_snapshot.write() {
@@ -1145,6 +1156,8 @@ impl App {
         }
         self.prepared_capture.take();
         self.prepared_process_enrichment.take();
+        #[cfg(all(target_os = "linux", feature = "ebpf"))]
+        self.resolver_probe.take();
         self.pcap_export_file.take();
         self.pcapng_export_file.take();
 

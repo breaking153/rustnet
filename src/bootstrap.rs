@@ -29,6 +29,20 @@ pub fn run() -> Result<()> {
         serde_json::to_writer(io::stdout().lock(), &interfaces)?;
         return Ok(());
     }
+    #[cfg(target_os = "linux")]
+    let requested_dns_trace = *matches
+        .get_one::<app::DnsTraceMode>("dns-trace")
+        .expect("CLI default");
+    #[cfg(target_os = "linux")]
+    let dns_trace = requested_dns_trace.for_capture(
+        !matches.get_flag("no-dpi"),
+        matches
+            .get_one::<String>("bpf-filter")
+            .is_some_and(|s| !s.trim().is_empty()),
+        matches
+            .get_one::<String>("filter")
+            .is_some_and(|s| !s.trim().is_empty()),
+    );
     if matches.get_flag("doctor") {
         use std::io::Write as _;
 
@@ -45,6 +59,8 @@ pub fn run() -> Result<()> {
             matches.get_flag("no-color") || std::env::var("NO_COLOR").is_ok_and(|v| !v.is_empty());
 
         let opts = doctor::DoctorOptions {
+            #[cfg(target_os = "linux")]
+            dns_trace,
             interface: matches.get_one::<String>("interface").cloned(),
             bpf_filter: matches
                 .get_one::<String>("bpf-filter")
@@ -107,6 +123,8 @@ pub fn run() -> Result<()> {
     }
 
     let mut config = app::Config {
+        #[cfg(target_os = "linux")]
+        dns_trace,
         capture_accounting: matches.get_flag("capture-accounting"),
         json_log_file: matches.get_one::<String>("json-log").cloned(),
         pcap_export_file: matches.get_one::<String>("pcap-export").cloned(),
@@ -137,6 +155,16 @@ pub fn run() -> Result<()> {
             #[cfg(unix)]
             trust_any_output_dir,
         )?;
+    }
+
+    #[cfg(target_os = "linux")]
+    if dns_trace != requested_dns_trace {
+        log::debug!(
+            "DNS trace: requested {requested_dns_trace:?}, selected {dns_trace:?} due to capture scope (no-dpi={}, bpf-filter={}, output filter={})",
+            matches.get_flag("no-dpi"),
+            matches.contains_id("bpf-filter"),
+            matches.contains_id("filter")
+        );
     }
 
     // Check privileges BEFORE initializing TUI (so error messages are visible)

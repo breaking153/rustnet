@@ -7,6 +7,8 @@ mod process;
 mod ebpf;
 #[cfg(feature = "ebpf")]
 mod enhanced;
+#[cfg(feature = "ebpf")]
+pub(crate) mod resolver;
 
 use process::LinuxProcessLookup;
 

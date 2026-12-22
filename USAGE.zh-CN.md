@@ -162,6 +162,31 @@ rustnet --doctor -i eth0
 
 退出码 0 表示抓包已就绪，1 表示存在阻塞项。在 Windows 上，Npcap 可以列出当前用户无权打开的适配器。如果其他检查通过，退出码为 2，JSON 中的 `ready` 为 `false`，抓包权限状态为 `unverified`。在该适配器上启动抓包即可确认权限。
 
+### Linux 域名解析进程追踪
+
+在“5 Health & Host → DNS”中查看最近的解析事件。Linux 默认使用 `--dns-trace auto`。libc 探针可看到使用同一份共享库的全机调用，包括缓存命中、解析失败和所选网络接口之外的调用。需要限制观察范围时可用 `socket` 或 `off`。
+
+| 模式 | 选择与回退 |
+| --- | --- |
+| `auto` | 检查编译特性、架构、有效 capabilities 和 libc 路径，启动时实际加载并逐对挂载入口与返回探针。指定 `--bpf-filter` 时只用 socket，指定 `--no-dpi` 或无界面 `--filter` 时关闭新增事件 |
+| `uprobe` | 显式尝试全机 libc 追踪，即使预检查的权限信息不完整。挂载失败或调用未覆盖时仍用抓包数据回退。显式选择的事件独立于连接显示过滤器 |
+| `socket` | 只从捕获到的出站 53 端口 DNS 查询和现有连接归属获取 PID，需要 DPI |
+| `off` | 关闭新增事件，保留原有网络连接追踪、被动 DNS 统计和反向解析配置 |
+
+```bash
+rustnet --doctor --doctor-format json
+rustnet --dns-trace auto --log-level debug
+rustnet --dns-trace socket --headless --duration 30
+```
+
+`--doctor` 的 `dns_trace` 项只读检查候选条件。调试日志位于工作目录的 `logs/rustnet_*.log`，可查找 `DNS trace`、`DNS uprobe`、`DNS PID fallback`、`eBPF` 和 `procfs`。实际选择取决于内核、容器权限、perf 缓冲区和符号挂载结果。部分函数缺失时保留其余探针对。持续读取失败时释放探针并沿用 socket 归属。
+
+无界面快照有数据时提供 `dns_events`，最多保留最近 128 条，按时间倒序排列。连续快照可能包含相同的事件。时间戳 `timestamp_ms` 为 Unix 毫秒。`source=uprobe` 表示直接观察到的 `getaddrinfo`、`gethostbyname` 或 `gethostbyname2` 调用，`latency_ns` 为函数执行耗时，包含本地缓存和重试。主线程名不可读时可能显示调用线程名。
+
+未匹配到直接调用时，RustNet 使用该 DNS 查询对应的连接。原连接后端在初始化时优先 fentry/fexit，无法加载时尝试 kprobe/kretprobe。实时后端未得到有效 PID 时查询 procfs 和经验证的启动快照。事件最多等待 6 秒，以覆盖一次 5 秒的 procfs 刷新周期，来源标记为 `socket`、`procfs`、`startup` 或 `unknown`，`match_quality` 记录匹配精度。无法确定 PID 时输出 `null`。回退记录的耗时为 `null`，socket 持有者可能是本机解析服务。
+
+探针独立于 `bpf_sock_from_file` 和目标内核 BTF。静态链接、容器使用另一份 libc、自行实现解析或缺少对应符号都可能漏报。加密 DNS 或没有报文的缓存命中也可能没有可回退的明文查询。可参考 [Linux uprobe 文档](https://docs.kernel.org/trace/uprobetracer.html)、[perf 权限说明](https://docs.kernel.org/admin-guide/perf-security.html) 和 [libbpf 挂载接口](https://docs.ebpf.io/ebpf-library/libbpf/userspace/bpf_program__attach_uprobe_opts/)。
+
 ### 无界面模式<a id="headless-mode"></a>
 
 > **自 v1.7.0 起可用。**

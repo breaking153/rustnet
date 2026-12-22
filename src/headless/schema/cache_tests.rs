@@ -17,6 +17,26 @@ fn assert_matches_uncached(cache: &mut ConnectionCache, record: SnapshotEnvelope
 }
 
 #[test]
+fn dns_events_survive_connection_caching_and_clear() {
+    let mut app = app_with_connections();
+    app.seed_dns_call_for_test();
+    let mut cache = ConnectionCache::default();
+    for full in [false, true] {
+        let record = SnapshotEnvelope::new(&app, None, RuntimePhase::Running, None, None, full).1;
+        let value: serde_json::Value =
+            serde_json::from_slice(&cache.serialize(record).unwrap()).unwrap();
+        let event = &value["dns_events"][0];
+        assert_eq!(event["pid"], 773);
+        assert_eq!(event["hostname"], "example.org");
+        assert_eq!(event["process"], "demo-app");
+        assert_eq!(event["latency_ns"], 2_500_000);
+        assert_eq!(event["source"], "uprobe");
+    }
+    app.clear_all_connections();
+    assert!(snapshot(&app).dns_events.is_none());
+}
+
+#[test]
 fn unchanged_connections_reuse_json_but_envelope_stays_fresh() {
     let app = app_with_connections();
     let mut cache = ConnectionCache::default();

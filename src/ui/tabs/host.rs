@@ -130,7 +130,46 @@ fn draw_dns_analytics(f: &mut Frame, area: Rect, ctx: &ComponentContext<'_>) -> 
         );
     }
     draw_dns_evidence(f, chunks[1], &snapshot, ctx.app.capture_error().is_some());
-    draw_dns_questions(f, chunks[2], ctx, &snapshot);
+    let mut questions = chunks[2];
+    if questions.height >= 5
+        && let Some(events) = ctx.app.dns_events(ctx.ui_state.host_window, 5)
+        && !events.is_empty()
+    {
+        let height = (events.len() as u16 + 1).min(questions.height - 3);
+        let areas =
+            Layout::vertical([Constraint::Length(height), Constraint::Min(0)]).split(questions);
+        let body = section_header(
+            f,
+            areas[0],
+            section_title("DNS processes · PID / name / source / libc time / host"),
+        );
+        let rows = events
+            .iter()
+            .take(body.height as usize)
+            .map(|event| {
+                let pid = event.pid.map_or_else(|| "?".into(), |pid| pid.to_string());
+                let latency = event
+                    .latency_ns
+                    .map_or_else(|| "—".into(), |ns| format!("{:.2}ms", ns as f64 / 1e6));
+                let name = if event.process.is_empty() {
+                    "?"
+                } else {
+                    &event.process
+                };
+                Line::from(vec![
+                    Span::raw(format!("{pid:>7} {name:<16.16} ")),
+                    Span::styled(
+                        format!("{:<7} {latency:>10}  ", event.source),
+                        theme::fg(theme::muted()),
+                    ),
+                    Span::raw(event.hostname.as_str()),
+                ])
+            })
+            .collect::<Vec<_>>();
+        f.render_widget(Paragraph::new(rows), body);
+        questions = areas[1];
+    }
+    draw_dns_questions(f, questions, ctx, &snapshot);
     Ok(())
 }
 

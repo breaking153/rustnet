@@ -51,6 +51,8 @@ impl DoctorFormat {
 /// CLI options relevant to the read-only doctor checks.
 #[derive(Debug, Clone, Default)]
 pub struct DoctorOptions {
+    #[cfg(target_os = "linux")]
+    pub dns_trace: crate::app::DnsTraceMode,
     pub interface: Option<String>,
     pub bpf_filter: Option<String>,
     pub geoip_country: Option<String>,
@@ -218,6 +220,8 @@ pub fn collect_report(opts: &DoctorOptions) -> DoctorReport {
     }
 
     checks.push(check_process_attribution(opts, privileges_ok));
+    #[cfg(target_os = "linux")]
+    checks.push(check_resolver(opts.dns_trace));
     checks.push(check_sandbox(opts));
     checks.push(check_config());
     checks.push(check_geoip(opts));
@@ -838,6 +842,39 @@ fn evaluate_linux_process_attribution(input: &LinuxAttributionInput<'_>) -> Doct
             details,
             hints,
         }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn check_resolver(mode: crate::app::DnsTraceMode) -> DoctorCheck {
+    use crate::app::DnsTraceMode;
+    let (status, summary) = match mode {
+        DnsTraceMode::Off => (CheckStatus::Info, "Resolver events disabled".to_owned()),
+        DnsTraceMode::Socket => (
+            CheckStatus::Info,
+            "Captured DNS socket owners only".to_owned(),
+        ),
+        _ => match mode.probe_candidate() {
+            Ok(path) => (
+                CheckStatus::Info,
+                format!(
+                    "Prefer libc uprobes on {}. Load and attach checked at runtime",
+                    path.display()
+                ),
+            ),
+            Err(e) => (CheckStatus::Info, format!("DNS socket fallback ({e:#})")),
+        },
+    };
+    DoctorCheck {
+        id: "dns_trace",
+        category: "attribution",
+        title: "DNS process attribution",
+        status,
+        summary,
+        details: vec![format!(
+            "Mode: {mode:?}. Uprobes work independently of target BTF and task-file inventory. Socket fallback requires captured DNS and DPI."
+        )],
+        hints: vec![],
     }
 }
 
@@ -1731,6 +1768,17 @@ fn find_nosuid_mount_for_path(mountinfo: &str, path: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn optional_dns_backend_cannot_block_capture_readiness() {
+        use crate::app::DnsTraceMode::*;
+        for mode in [Auto, Uprobe, Socket, Off] {
+            let check = check_resolver(mode);
+            assert_eq!(check.id, "dns_trace");
+            assert!(DoctorReport::from_checks(vec![check]).ready);
+        }
+    }
 
     fn sample_report(status: CheckStatus) -> DoctorReport {
         DoctorReport::from_checks(vec![
